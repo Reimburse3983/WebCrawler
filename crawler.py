@@ -1,0 +1,147 @@
+"""Create a searchable JSON Lines collection of articles from one website."""
+import argparse
+import json
+import time
+from collections import deque
+from html.parser import HTMLParser
+from http.client import HTTPException
+from urllib.error import HTTPError
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.robotparser import RobotFileParser
+
+AGENT = "ArticleReader"
+
+
+class Document(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.title = []
+        self.body = []
+        self.links = []
+        self.base = None
+        self.hidden = None
+        self.in_title = False
+
+    def handle_starttag(self, tag, attrs):
+        if self.hidden:
+            return
+        attrs = dict(attrs)
+        if tag in ("script", "style", "noscript", "template"):
+            self.hidden = tag
+        elif tag == "title":
+            self.in_title = True
+        elif tag == "base" and self.base is None:
+            self.base = attrs.get("href")
+        elif tag == "a" and attrs.get("href"):
+            if "nofollow" not in (attrs.get("rel") or "").lower().split():
+                self.links.append(attrs["href"])
+
+    def handle_endtag(self, tag):
+        if tag == self.hidden:
+            self.hidden = None
+        if tag == "title":
+            self.in_title = False
+
+    def handle_data(self, data):
+        if not self.hidden:
+            (self.title if self.in_title else self.body).append(data)
+
+
+def normalize(url):
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
+        raise ValueError("Expected an HTTP(S) URL without credentials")
+    host = parts.hostname
+    if ":" in host:
+        host = f"[{host}]"
+    if parts.port is not None and parts.port != (443 if parts.scheme == "https" else 80):
+        host += f":{parts.port}"
+    return parts._replace(netloc=host, path=parts.path or "/", fragment="").geturl()
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def crawl(start, limit=25, depth=2, delay=1.0):
+    start = normalize(start)
+    origin = urlsplit(start)[:2]
+    client = build_opener(NoRedirect())
+
+    def fetch(url):
+        return client.open(Request(url, headers={"User-Agent": AGENT + "/1.0"}), timeout=10)
+
+    rules = RobotFileParser()
+    try:
+        with fetch(urljoin(start, "/robots.txt")) as response:
+            data = response.read(1024001)
+            if len(data) > 1024000:
+                raise ValueError("robots.txt too large")
+            rules.parse(data.decode("utf-8-sig", "replace").splitlines())
+    except HTTPError as error:
+        error.close()
+        if error.code not in (404, 410):
+            raise
+        rules.parse([])
+
+    delay = max(delay, rules.crawl_delay(AGENT) or 0)
+    queue = deque([(start, 0)])
+    seen = {start}
+    remaining = limit
+    while queue and remaining > 0:
+        url, level = queue.popleft()
+        if not rules.can_fetch(AGENT, url):
+            continue
+        remaining -= 1
+        time.sleep(delay)
+        try:
+            with fetch(url) as response:
+                if response.headers.get_content_type() != "text/html":
+                    continue
+                raw = response.read(2000001)
+                if len(raw) > 2000000:
+                    continue
+                charset = response.headers.get_content_charset() or "utf-8"
+                doc = Document()
+                doc.feed(raw.decode(charset, "replace"))
+                doc.close()
+        except HTTPError as error:
+            error.close()
+            if error.code in (429, 503):
+                raise
+            continue
+        except (OSError, HTTPException, ValueError, LookupError):
+            continue
+
+        yield {"url": url, "title": " ".join("".join(doc.title).split()),
+               "text": " ".join(" ".join(doc.body).split())}
+        if level >= depth:
+            continue
+        for href in doc.links:
+            if len(seen) >= limit * 20:
+                break
+            try:
+                link = normalize(urljoin(urljoin(url, doc.base or ""), href))
+            except ValueError:
+                continue
+            if urlsplit(link)[:2] == origin and link not in seen:
+                seen.add(link)
+                queue.append((link, level + 1))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("url")
+    parser.add_argument("--limit", type=int, default=25)
+    parser.add_argument("--depth", type=int, default=2)
+    parser.add_argument("--delay", type=float, default=1)
+    args = parser.parse_args()
+    if args.limit < 1 or args.depth < 0 or not 0.1 <= args.delay <= 3600:
+        parser.error("Use a positive limit, nonnegative depth and delay of 0.1–3600 seconds")
+    try:
+        for page in crawl(args.url, args.limit, args.depth, args.delay):
+            print(json.dumps(page), flush=True)
+    except (OSError, HTTPException, ValueError) as exc:
+        parser.exit(1, f"Crawl stopped: {exc}\n")
