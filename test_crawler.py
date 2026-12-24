@@ -1,3 +1,4 @@
+from unittest.mock import call, patch
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
@@ -52,3 +53,24 @@ class CrawlTest(unittest.TestCase):
     def test_budget(self):
         list(crawl(self.url, limit=2, delay=0))
         self.assertEqual(self.requests, ["/robots.txt", "/", "/post"])
+
+    @patch("crawler.time.sleep")
+    def test_request_spacing(self, sleep):
+        for rate, interval in [(5, 0.2), (0.5, 2), (None, 1)]:
+            sleep.reset_mock()
+            list(crawl(self.url, limit=2, requests_per_second=rate))
+            self.assertEqual(sleep.call_args_list, [call(interval), call(interval)])
+
+    @patch("crawler.RobotFileParser.crawl_delay", return_value=3)
+    @patch("crawler.time.sleep")
+    def test_site_delay_takes_priority(self, sleep, crawl_delay):
+        list(crawl(self.url, limit=1, requests_per_second=5))
+        sleep.assert_called_once_with(3)
+
+    def test_invalid_pacing(self):
+        for rate in [0, -1, 11, float("nan"), float("inf")]:
+            with self.assertRaises(ValueError):
+                list(crawl(self.url, requests_per_second=rate))
+        with self.assertRaises(ValueError):
+            list(crawl(self.url, delay=1, requests_per_second=2))
+        self.assertEqual(self.requests, [])

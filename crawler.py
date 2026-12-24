@@ -65,7 +65,16 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def crawl(start, limit=25, depth=2, delay=1.0):
+def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None):
+    if requests_per_second is not None:
+        if delay is not None:
+            raise ValueError("Choose either delay or requests_per_second")
+        if not 1 / 3600 <= requests_per_second <= 10:
+            raise ValueError("Choose a rate between one request per hour and 10 per second")
+        delay = 1 / requests_per_second
+    elif delay is None:
+        delay = 1.0
+
     start = normalize(start)
     origin = urlsplit(start)[:2]
     client = build_opener(NoRedirect())
@@ -136,12 +145,16 @@ if __name__ == "__main__":
     parser.add_argument("url")
     parser.add_argument("--limit", type=int, default=25)
     parser.add_argument("--depth", type=int, default=2)
-    parser.add_argument("--delay", type=float, default=1)
+    pacing = parser.add_mutually_exclusive_group()
+    pacing.add_argument("--delay", type=float, help="Seconds between requests (default 1)")
+    pacing.add_argument("--requests-per-second", "--rps", type=float, metavar="RATE",
+                        help="Maximum requests per second, e.g. 0.5 or 5 (max 10)")
     args = parser.parse_args()
-    if args.limit < 1 or args.depth < 0 or not 0.1 <= args.delay <= 3600:
+    if args.limit < 1 or args.depth < 0 or (args.delay is not None and not 0.1 <= args.delay <= 3600):
         parser.error("Use a positive limit, nonnegative depth and delay of 0.1–3600 seconds")
     try:
-        for page in crawl(args.url, args.limit, args.depth, args.delay):
+        for page in crawl(args.url, args.limit, args.depth, args.delay,
+                          requests_per_second=args.requests_per_second):
             print(json.dumps(page), flush=True)
     except (OSError, HTTPException, ValueError) as exc:
         parser.exit(1, f"Crawl stopped: {exc}\n")
