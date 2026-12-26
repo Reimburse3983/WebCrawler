@@ -96,7 +96,7 @@ def starting_urls(start, priority_paths):
 
 
 def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None,
-          extensions="", priority_paths=""):
+          extensions="", priority_paths="", wait=None, report=None):
     suffixes = parse_extensions(extensions)
     if requests_per_second is not None:
         if delay is not None:
@@ -139,7 +139,12 @@ def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None,
         remaining -= 1
         filename = unquote(urlsplit(url).path).rsplit("/", 1)[-1]
         keep = not suffixes or filename.lower().endswith(suffixes)
-        time.sleep(delay)
+        if wait is None:
+            time.sleep(delay)
+        elif not wait(delay):
+            return
+        if report:
+            report("visited")
         try:
             with fetch(url) as response:
                 content_type = response.headers.get_content_type()
@@ -157,10 +162,14 @@ def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None,
                 doc.close()
         except HTTPError as error:
             error.close()
+            if report and error.code >= 400:
+                report("errors")
             if error.code in (429, 503):
                 raise
             continue
         except (OSError, HTTPException, ValueError, LookupError):
+            if report:
+                report("errors")
             continue
 
         if keep:

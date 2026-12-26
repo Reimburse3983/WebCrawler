@@ -8,6 +8,15 @@ Run `python3 ui.py` and open [the local interface](http://127.0.0.1:8765). Enter
 
 Each successfully collected HTML page appears in crawl order with its title, full clickable URL and the first 240 characters of text. The count excludes skipped and failed requests. **Export JSONL** saves the full collected text and URLs. Export before refreshing or starting another crawl because both clear the list. Stop the server with Ctrl+C.
 
+### Live controls and progress
+
+Open **Advanced settings** for extensions, priority paths and text import. Collapsing the panel keeps your choices.
+
+- **Pause** holds the queue. **Resume** continues in order while respecting the time between requests.
+- **Stop** cancels queued work and interrupts delays. A request already in flight may finish. Export partial results before starting another run.
+- **Visited** counts page requests started, including filtered and failed requests. **Matches** counts retained rows. **Errors** counts HTTP errors (400 and above) and request or parsing failures. Skipped redirects do not count as errors.
+- **Elapsed** includes paused time. The bar shows requests used against the limit. A crawl can finish with a partially filled bar when no links remain.
+
 ## Command line
 
 ```sh
@@ -17,7 +26,7 @@ python3 -m unittest -v
 
 Replace the example with the final URL after any redirects. Each output line is a JSON object with url, title and text. The shell overwrites an existing pages.jsonl.
 
-The defaults above allow 25 page requests, starting at depth zero and following links two levels deep in breadth-first order. The crawler waits one second between requests or longer if Python's robotparser finds a higher Crawl-delay. It checks robots.txt first, treats 404 and 410 as missing rules and stops on other robots fetch errors. HTTP 429 and 503 stop the crawl.
+The defaults above allow 25 page requests, starting at depth zero and following links two levels deep in breadth-first order. The default delay is one second. Automatic robots.txt checks are currently disabled on this branch. Confirm permission and site rules before crawling. HTTP 429 and 503 stop the crawl.
 
 By default, only same-origin HTML pages up to 2 MB are indexed. Redirects, failed pages, non-HTML responses and nofollow links are skipped. Fragments are removed and query strings preserved. The discovery list holds up to 20 times the request limit. No JavaScript runs. Text may include navigation and footers.
 
@@ -29,7 +38,7 @@ Enter `/about, /docs/` in **Priority paths** or run
 python3 crawler.py https://example.org/blog/ --priority-paths /about,/docs/
 ```
 
-After checking robots.txt, the crawler visits `/about`, `/docs/`, then `/blog/` before following discovered links. All three start at depth zero and share the same request budget, rate and result filters. A small page limit may leave no requests for the starting URL. Duplicate URLs are visited once.
+The crawler visits `/about`, `/docs/`, then `/blog/` before following discovered links. All three start at depth zero and share the same request budget, rate and result filters. A small page limit may leave no requests for the starting URL. Duplicate URLs are visited once.
 
 Use paths beginning with a single slash and omit queries and fragments. Include trailing slashes where required because redirects are skipped. Leave the field blank for normal crawling.
 
@@ -65,4 +74,4 @@ python3 crawler.py https://example.org/ --rps 5 > pages.jsonl
 
 Use `--rps` or `--requests-per-second` instead of `--delay`. The default is one request per second. The supported range matches the existing delay limits, from one request per hour to 10 per second.
 
-At 5 requests per second the crawler waits at least 0.2 seconds after each response, including robots.txt. Use `--rps 0.5` for one request every two seconds. Requests run sequentially, so response time and a longer site Crawl-delay can reduce throughput.
+At 5 requests per second the crawler waits at least 0.2 seconds after each response. Use `--rps 0.5` for one request every two seconds. Requests run sequentially, so response time can reduce throughput.
