@@ -33,6 +33,18 @@ After checking robots.txt, the crawler visits `/about`, `/docs/`, then `/blog/` 
 
 Use paths beginning with a single slash and omit queries and fragments. Include trailing slashes where required because redirects are skipped. Leave the field blank for normal crawling.
 
+### Import paths from a text file
+
+Select **Import paths from .txt** and choose a UTF-8 file up to 64 KB. Put one site path per line, for example
+
+```text
+/about
+/docs/
+/contact
+```
+
+The browser appends new paths in file order after any typed paths. It skips blank lines, lines beginning with # and duplicate paths. Review or edit the list before selecting **Start crawl**. The file stays in your browser. Only the reviewed paths are submitted. Invalid files or combined lists over 4,096 characters leave the field unchanged.
+
 ## Keep specific file extensions
 
 Enter `html, pdf, tar.gz` under **Keep extensions** or run
