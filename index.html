@@ -40,6 +40,9 @@ a:hover{text-decoration:underline}
 li p{margin-top:7px;font-size:14px}
 #status{font-size:14px;color:#53657b}
 @media(max-width:960px){form{grid-template-columns:repeat(3,1fr);padding:15px;gap:10px}label:nth-child(-n+2),form button{grid-column:1/-1}li{padding:14px;gap:10px}#status{order:4;width:100%}nav small{font-size:11px}#save{padding:0 10px}}
+#importPaths{background:#e1f5f0;color:#006953;font-size:14px}
+.path-tools{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#fileInfo{overflow-wrap:anywhere}
 </style>
 <header><nav>
 <svg width="34" height="34" viewBox="0 0 36 36" fill="#63e1c3" aria-hidden="true">
@@ -61,6 +64,11 @@ li p{margin-top:7px;font-size:14px}
 <input name="priority_paths" placeholder="/about, /docs/, /contact" maxlength="4096" aria-describedby="paths-help">
 <small id="paths-help">Separate paths with commas. Each is visited in order before the starting URL and counts toward the page limit.</small>
 </label>
+<div class="path-tools">
+<input hidden type="file" id="pathFile" accept=".txt">
+<button type="button" id="importPaths">Import paths from .txt</button>
+<small id="fileInfo" role="status">One path per line. Imported paths are appended for review.</small>
+</div>
 </form>
 <div class="row"><h2>Crawl results</h2><span id="count">0</span><span role="status" id="status"></span>
 <button id="save" disabled>↓ Export JSONL</button></div>
@@ -83,6 +91,42 @@ li p{margin-top:7px;font-size:14px}
 const byId = id => document.getElementById(id);
 const form = byId('settings'), statusLine = byId('status'), pages = byId('pages');
 const results = [];
+const picker = byId('pathFile'), paths = form.elements.priority_paths;
+byId('importPaths').onclick = () => picker.click();
+picker.onchange = async () => {
+  const file = picker.files[0];
+  if (!file) return;
+  picker.value = '';
+  const info = byId('fileInfo');
+  byId('start').disabled = byId('importPaths').disabled = true;
+  try {
+    if (!/\.txt$/i.test(file.name) || file.size > 65536)
+      throw Error('Choose a .txt file up to 64 KB.');
+    const text = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer());
+    const merged = new Set(paths.value.split(',').map(p => p.trim()).filter(Boolean));
+    const previous = merged.size;
+    let found = false;
+    for (const [i, line] of text.split(/\r\n?|\n/).entries()) {
+      const path = line.trim();
+      if (!path || path.startsWith('#')) continue;
+      if (!/^\/(?!\/)[^\s\\?#,\x00-\x1f\x7f]*$/.test(path))
+        throw Error('Line ' + (i+1) + ' must contain one site path such as /about.');
+      found = true;
+      merged.add(path);
+    }
+    if (!found) throw Error('No paths found. Add one path per line.');
+    const value = [...merged].join(', ');
+    if (value.length > paths.maxLength)
+      throw Error('The combined list exceeds 4,096 characters. Choose a shorter list.');
+    paths.value = value;
+    info.textContent = 'Added ' + (merged.size - previous) + ' from ' + file.name + '. Review the list before starting.';
+  } catch (error) {
+    info.textContent = error instanceof TypeError ? 'Choose a UTF-8 text file.' : error.message;
+  } finally {
+    byId('start').disabled = byId('importPaths').disabled = false;
+  }
+};
+paths.oninput = () => { byId('fileInfo').textContent = 'One site path per line in the text file.'; };
 function appendPage(page) {
   results.push(page);
   const item = document.createElement('li');
