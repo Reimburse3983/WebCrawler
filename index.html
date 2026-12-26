@@ -27,7 +27,8 @@ button:disabled{cursor:default;opacity:.55}
 .row{margin-bottom:14px;flex-wrap:wrap}
 h2{font-size:20px;letter-spacing:-.5px}
 #count{background:#d9efe9;color:#006953;border-radius:16px;padding:2px 10px;font-weight:600}
-#save{margin-left:auto;height:36px;font-size:13px;color:#25405a;background:white;border:1px solid #ccd6df}
+#save{margin-left:auto}
+#save,#csv{height:36px;font-size:13px;color:#25405a;background:white;border:1px solid #ccd6df}
 #empty{text-align:center;padding:54px 20px}
 h3{font-size:17px;margin:6px 0}
 ol{padding:0;list-style:none;margin:0}
@@ -39,7 +40,7 @@ a{color:#007665;text-decoration:none;font-size:14px}
 a:hover{text-decoration:underline}
 li p{margin-top:7px;font-size:14px}
 #status{font-size:14px;color:#53657b}
-@media(max-width:960px){form{grid-template-columns:repeat(3,1fr);padding:15px;gap:10px}form>label:first-child,form button{grid-column:1/-1}li{padding:14px;gap:10px}#status{order:4;width:100%}nav small{font-size:11px}#save{padding:0 10px}}
+@media(max-width:960px){form{grid-template-columns:repeat(3,1fr);padding:15px;gap:10px}form>label:first-child,form button{grid-column:1/-1}li{padding:14px;gap:10px}#status{order:4;width:100%}nav small{font-size:11px}#save,#csv{padding:0 10px}}
 #importPaths{background:#e1f5f0;color:#006953;font-size:14px}
 .path-tools{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 #fileInfo{overflow-wrap:anywhere}
@@ -100,7 +101,8 @@ progress{display:block;width:100%;accent-color:#007665;margin:12px 0 4px}
 <small id="budget"></small>
 </section>
 <div class="row"><h2>Crawl results</h2><span id="count">0</span><span role="status" id="status"></span>
-<button id="save" disabled>↓ Export JSONL</button></div>
+<button id="save" disabled>↓ Export JSONL</button>
+<button id="csv" disabled>↓ Export CSV</button></div>
 <section>
 <div id="empty">
 <svg width="164" height="86" viewBox="0 0 164 86" aria-hidden="true">
@@ -167,7 +169,7 @@ function appendPage(page) {
   item.querySelector('p').textContent = page.content_type || page.text.slice(0,240) + (page.text.length > 240 ? '…' : '');
   pages.append(item);
   byId('count').textContent = results.length;
-  byId('save').disabled = false;
+  byId('csv').disabled = byId('save').disabled = false;
 }
 let runId = null;
 const pauseButton = byId('pause'), stopButton = byId('stop');
@@ -210,7 +212,7 @@ form.onsubmit = async event => {
   const data = Object.fromEntries(new FormData(form));
   for (const key of ['limit','depth','rate']) data[key] = Number(data[key]);
   for (const control of form.elements) control.disabled = true;
-  byId('save').disabled = true;
+  byId('csv').disabled = byId('save').disabled = true;
   byId('empty').hidden = true;
   byId('count').textContent = '0';
   pages.replaceChildren();
@@ -271,13 +273,31 @@ form.onsubmit = async event => {
     byId('empty').hidden = results.length > 0;
   }
 };
-byId('save').onclick = () => {
-  const file = new Blob(results.map(page => JSON.stringify(page)+'\n'), {type:'application/x-ndjson'});
+function download(file, name) {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(file);
-  link.download = 'pages.jsonl';
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+byId('save').onclick = () => {
+  const lines = results.map(page => JSON.stringify(page)+'\n');
+  download(new Blob(lines, {type:'application/x-ndjson'}), 'pages.jsonl');
+};
+
+function csvCell(value) {
+  if (/^\s*[=+@-]/.test(value)) value = "'" + value;
+  return '"' + value.replaceAll('"', '""') + '"';
+}
+
+byId('csv').onclick = () => {
+  const lines = ['url,title,content_type,text\r\n'];
+  for (const page of results) {
+    const values = [page.url, page.title, page.content_type || 'text/html', page.text];
+    lines.push(values.map(csvCell).join(',') + '\r\n');
+  }
+  download(new Blob(lines, {type:'text/csv;charset=utf-8'}), 'pages.csv');
 };
 </script>
 </html>
