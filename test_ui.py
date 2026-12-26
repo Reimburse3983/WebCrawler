@@ -18,7 +18,7 @@ class InterfaceTest(unittest.TestCase):
         self.origin = f"http://127.0.0.1:{server.server_port}"
 
     def submit(self, origin):
-        data = dict(url="https://example.org/", limit=10, depth=2, rate=0.5)
+        data = dict(url="https://example.org/", limit=10, depth=2, rate=0.5, extensions="pdf,html")
         self.client.request("POST", "/crawl", json.dumps(data),
                             {"Origin": origin, "Content-Type": "application/json"})
         return self.client.getresponse()
@@ -31,7 +31,7 @@ class InterfaceTest(unittest.TestCase):
         with self.submit(self.origin) as response:
             events = [json.loads(line) for line in response]
         self.assertEqual(events, [{"page": p} for p in pages] + [{"done": True}])
-        crawl.assert_called_once_with("https://example.org/", 10, 2, requests_per_second=0.5)
+        crawl.assert_called_once_with("https://example.org/", 10, 2, requests_per_second=0.5, extensions="pdf,html")
 
     @patch("ui.crawl")
     def test_foreign_origin_blocked(self, crawl):

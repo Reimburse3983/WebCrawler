@@ -17,7 +17,7 @@ h1,h2,h3,p{margin:0}
 h1{font-size:30px;letter-spacing:-1px}
 p,small{color:#596b80}
 form,section{background:white;border:1px solid #dbe2e9;border-radius:14px;box-shadow:0 3px 6px #18304a06}
-form{margin:22px 0 34px;padding:22px;display:grid;grid-template-columns:1fr 100px 88px 110px auto;align-items:end;gap:14px}
+form{margin:22px 0 34px;padding:22px;display:grid;grid-template-columns:1fr 168px 100px 88px 110px auto;align-items:end;gap:14px}
 label{font-size:13px;font-weight:600}
 input,button{font:inherit;border-radius:8px;height:44px;padding:0 12px}
 input{margin-top:7px;width:100%;border:1px solid #cbd5df;font:15px system-ui;color:inherit;min-width:0}
@@ -39,7 +39,7 @@ a{color:#007665;text-decoration:none;font-size:14px}
 a:hover{text-decoration:underline}
 li p{margin-top:7px;font-size:14px}
 #status{font-size:14px;color:#53657b}
-@media(max-width:820px){form{grid-template-columns:repeat(3,1fr);padding:15px;gap:10px}label:first-child,form button{grid-column:1/-1}li{padding:14px;gap:10px}#status{order:4;width:100%}nav small{font-size:11px}#save{padding:0 10px}}
+@media(max-width:960px){form{grid-template-columns:repeat(3,1fr);padding:15px;gap:10px}label:nth-child(-n+2),form button{grid-column:1/-1}li{padding:14px;gap:10px}#status{order:4;width:100%}nav small{font-size:11px}#save{padding:0 10px}}
 </style>
 <header><nav>
 <svg width="34" height="34" viewBox="0 0 36 36" fill="#63e1c3" aria-hidden="true">
@@ -51,12 +51,14 @@ li p{margin-top:7px;font-size:14px}
 <p>Enter a site you have permission to crawl. Results appear as pages are read.</p>
 <form id="settings">
 <label>Starting URL<input name="url" type="url" required placeholder="https://example.org" pattern="https?://.+" maxlength="4096"></label>
+<label>Keep extensions<input name="extensions" placeholder="e.g. html, pdf" maxlength="512" aria-describedby="hint"></label>
 <label>Page limit<input name="limit" type="number" min="1" max="1000" value="25" required></label>
 <label>Depth<input name="depth" type="number" min="0" max="20" value="2" required></label>
 <label>Requests/sec<input name="rate" type="number" min="0.0002777777777777778" max="10" step="any" value="1" required></label>
 <button id="start">Start crawl →</button>
+<small id="hint" style="grid-column:1/-1">Separate extensions with commas. Leave blank for all HTML pages. Other matching files are listed by URL and type.</small>
 </form>
-<div class="row"><h2>Crawled pages</h2><span id="count">0</span><span role="status" id="status"></span>
+<div class="row"><h2>Crawl results</h2><span id="count">0</span><span role="status" id="status"></span>
 <button id="save" disabled>↓ Export JSONL</button></div>
 <section>
 <div id="empty">
@@ -85,7 +87,7 @@ function appendPage(page) {
   item.querySelector('h3').textContent = page.title || 'Untitled page';
   const link = item.querySelector('a');
   link.href = link.textContent = page.url;
-  item.querySelector('p').textContent = page.text.slice(0,240) + (page.text.length > 240 ? '…' : '');
+  item.querySelector('p').textContent = page.content_type || page.text.slice(0,240) + (page.text.length > 240 ? '…' : '');
   pages.append(item);
   byId('count').textContent = results.length;
   byId('save').disabled = false;
@@ -103,7 +105,7 @@ form.onsubmit = async event => {
   statusLine.textContent = 'Crawling…';
   try {
     const response = await fetch('/crawl', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
-    if (!response.ok) throw Error('Check the starting URL and crawl settings.');
+    if (!response.ok) throw Error('Check the URL and settings. Use extensions like html, pdf without wildcards.');
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
     let pending = '';
     while (true) {
@@ -115,7 +117,7 @@ form.onsubmit = async event => {
         const event = JSON.parse(line);
         if (event.error) throw Error(event.error);
         if (event.done) {
-          statusLine.textContent = results.length ? 'Complete' : 'No HTML pages collected. Check the final URL and site rules.';
+          statusLine.textContent = results.length ? 'Complete' : 'No results. Check the URL, extensions and site rules.';
           return;
         }
         appendPage(event.page);

@@ -1,12 +1,13 @@
 """Create a searchable JSON Lines collection of articles from one website."""
 import argparse
 import json
+import re
 import time
 from collections import deque
 from html.parser import HTMLParser
 from http.client import HTTPException
 from urllib.error import HTTPError
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
@@ -65,7 +66,19 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None):
+def parse_extensions(value):
+    if not isinstance(value, str):
+        raise ValueError("Expected a comma-separated list of file extensions")
+    if not value.strip():
+        return ()
+    parts = re.split(r"[,\s]+", value.strip())
+    if not all(re.fullmatch(r"\.?[\w+-]+(?:\.[\w+-]+)*", part) for part in parts):
+        raise ValueError("Enter file extensions such as html, pdf or tar.gz")
+    return tuple("." + part.lower().lstrip(".") for part in parts)
+
+
+def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None, extensions=""):
+    suffixes = parse_extensions(extensions)
     if requests_per_second is not None:
         if delay is not None:
             raise ValueError("Choose either delay or requests_per_second")
@@ -104,10 +117,16 @@ def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None):
         if not rules.can_fetch(AGENT, url):
             continue
         remaining -= 1
+        filename = unquote(urlsplit(url).path).rsplit("/", 1)[-1]
+        keep = not suffixes or filename.lower().endswith(suffixes)
         time.sleep(delay)
         try:
             with fetch(url) as response:
-                if response.headers.get_content_type() != "text/html":
+                content_type = response.headers.get_content_type()
+                if content_type != "text/html":
+                    if suffixes and keep:
+                        response.close()
+                        yield {"url": url, "title": filename, "text": "", "content_type": content_type}
                     continue
                 raw = response.read(2000001)
                 if len(raw) > 2000000:
@@ -124,8 +143,9 @@ def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None):
         except (OSError, HTTPException, ValueError, LookupError):
             continue
 
-        yield {"url": url, "title": " ".join("".join(doc.title).split()),
-               "text": " ".join(" ".join(doc.body).split())}
+        if keep:
+            yield {"url": url, "title": " ".join("".join(doc.title).split()),
+                   "text": " ".join(" ".join(doc.body).split())}
         if level >= depth:
             continue
         for href in doc.links:
@@ -145,6 +165,7 @@ if __name__ == "__main__":
     parser.add_argument("url")
     parser.add_argument("--limit", type=int, default=25)
     parser.add_argument("--depth", type=int, default=2)
+    parser.add_argument("--extensions", help="Keep URL suffixes such as html,pdf,tar.gz", default="")
     pacing = parser.add_mutually_exclusive_group()
     pacing.add_argument("--delay", type=float, help="Seconds between requests (default 1)")
     pacing.add_argument("--requests-per-second", "--rps", type=float, metavar="RATE",
@@ -154,7 +175,7 @@ if __name__ == "__main__":
         parser.error("Use a positive limit, nonnegative depth and delay of 0.1–3600 seconds")
     try:
         for page in crawl(args.url, args.limit, args.depth, args.delay,
-                          requests_per_second=args.requests_per_second):
+                          requests_per_second=args.requests_per_second, extensions=args.extensions):
             print(json.dumps(page), flush=True)
     except (OSError, HTTPException, ValueError) as exc:
         parser.exit(1, f"Crawl stopped: {exc}\n")
