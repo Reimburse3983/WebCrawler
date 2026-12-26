@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebCrawler · Page explorer</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f7f9;color:#172539;font:15px/1.5 system-ui,sans-serif}
+header{background:#102338;color:white}
+nav,main{width:min(1080px,92%);margin:auto}
+nav,.row{display:flex;align-items:center;gap:12px}
+nav{height:70px;font-size:21px;letter-spacing:-.6px;font-weight:700}
+nav small{margin-left:auto;color:#c1d0df;font:13px system-ui;letter-spacing:0}
+nav small:before{content:"";display:inline-block;background:#60dfbe;width:8px;height:8px;border-radius:50%;margin-right:8px}
+main{padding:36px 0}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;letter-spacing:-1px}
+p,small{color:#596b80}
+form,section{background:white;border:1px solid #dbe2e9;border-radius:14px;box-shadow:0 3px 6px #18304a06}
+form{margin:22px 0 34px;padding:22px;display:grid;grid-template-columns:1fr 100px 88px 110px auto;align-items:end;gap:14px}
+label{font-size:13px;font-weight:600}
+input,button{font:inherit;border-radius:8px;height:44px;padding:0 12px}
+input{margin-top:7px;width:100%;border:1px solid #cbd5df;font:15px system-ui;color:inherit;min-width:0}
+button{background:#007665;color:white;font-weight:600;cursor:pointer;border:none;padding:0 20px}
+button:hover{filter:brightness(.93)}
+button:disabled{cursor:default;opacity:.55}
+.row{margin-bottom:14px;flex-wrap:wrap}
+h2{font-size:20px;letter-spacing:-.5px}
+#count{background:#d9efe9;color:#006953;border-radius:16px;padding:2px 10px;font-weight:600}
+#save{margin-left:auto;height:36px;font-size:13px;color:#25405a;background:white;border:1px solid #ccd6df}
+#empty{text-align:center;padding:54px 20px}
+h3{font-size:17px;margin:6px 0}
+ol{padding:0;list-style:none;margin:0}
+li{display:flex;align-items:baseline;gap:18px;padding:20px 24px}
+li+li{border-top:1px solid #e1e7eb}
+li div{min-width:0;overflow-wrap:anywhere}
+li span{font:14px monospace;color:#64758b}
+a{color:#007665;text-decoration:none;font-size:14px}
+a:hover{text-decoration:underline}
+li p{margin-top:7px;font-size:14px}
+#status{font-size:14px;color:#53657b}
+@media(max-width:820px){form{grid-template-columns:repeat(3,1fr);padding:15px;gap:10px}label:first-child,form button{grid-column:1/-1}li{padding:14px;gap:10px}#status{order:4;width:100%}nav small{font-size:11px}#save{padding:0 10px}}
+</style>
+<header><nav>
+<svg width="34" height="34" viewBox="0 0 36 36" fill="#63e1c3" aria-hidden="true">
+<path d="M7 9L28 7 26 28 7 9 9 27 28 7" fill="none" stroke="#63e1c3" stroke-width="2"/>
+<circle cx="7" cy="9" r="5"/><circle cx="28" cy="7" r="4"/><circle cx="26" cy="28" r="5"/><circle cx="9" cy="27" r="4"/>
+</svg>WebCrawler<small>Local session</small></nav></header>
+<main>
+<h1>Website crawl</h1>
+<p>Enter a site you have permission to crawl. Results appear as pages are read.</p>
+<form id="settings">
+<label>Starting URL<input name="url" type="url" required placeholder="https://example.org" pattern="https?://.+" maxlength="4096"></label>
+<label>Page limit<input name="limit" type="number" min="1" max="1000" value="25" required></label>
+<label>Depth<input name="depth" type="number" min="0" max="20" value="2" required></label>
+<label>Requests/sec<input name="rate" type="number" min="0.0002777777777777778" max="10" step="any" value="1" required></label>
+<button id="start">Start crawl →</button>
+</form>
+<div class="row"><h2>Crawled pages</h2><span id="count">0</span><span role="status" id="status"></span>
+<button id="save" disabled>↓ Export JSONL</button></div>
+<section>
+<div id="empty">
+<svg width="164" height="86" viewBox="0 0 164 86" aria-hidden="true">
+<path d="M82 28V44H23V60M82 44V60M82 44H141V60" stroke="#7eb6b1" stroke-width="2" fill="none"/>
+<g fill="#e1f5f0" stroke="#258679" stroke-width="1.6">
+<rect x="62" y="2" width="40" height="28" rx="5"/>
+<rect x="6" y="59" width="34" height="24" rx="4"/>
+<rect x="65" y="59" width="34" height="24" rx="4"/>
+<rect x="124" y="59" width="34" height="24" rx="4"/></g>
+<path stroke="#258679" stroke-width="2" d="M62 11H102M70 18H94M70 23H85M6 66H40M65 66H99M124 66H158"/>
+</svg>
+<h3>No pages yet</h3><p>Start a crawl to see each page’s title, URL and text preview.</p></div>
+<ol id="pages"></ol>
+</section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const form = byId('settings'), statusLine = byId('status'), pages = byId('pages');
+const results = [];
+function appendPage(page) {
+  results.push(page);
+  const item = document.createElement('li');
+  item.innerHTML = '<span></span><div><h3></h3><a target="_blank" rel="noopener noreferrer"></a><p></p></div>';
+  item.querySelector('span').textContent = String(results.length).padStart(2,'0');
+  item.querySelector('h3').textContent = page.title || 'Untitled page';
+  const link = item.querySelector('a');
+  link.href = link.textContent = page.url;
+  item.querySelector('p').textContent = page.text.slice(0,240) + (page.text.length > 240 ? '…' : '');
+  pages.append(item);
+  byId('count').textContent = results.length;
+  byId('save').disabled = false;
+}
+form.onsubmit = async event => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(form));
+  for (const key of ['limit','depth','rate']) data[key] = Number(data[key]);
+  for (const control of form.elements) control.disabled = true;
+  byId('save').disabled = true;
+  byId('empty').hidden = true;
+  byId('count').textContent = '0';
+  pages.replaceChildren();
+  results.length = 0;
+  statusLine.textContent = 'Crawling…';
+  try {
+    const response = await fetch('/crawl', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)});
+    if (!response.ok) throw Error('Check the starting URL and crawl settings.');
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = '';
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) throw Error('Connection ended early.');
+      const lines = (pending + value).split('\n');
+      pending = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.error) throw Error(event.error);
+        if (event.done) {
+          statusLine.textContent = results.length ? 'Complete' : 'No HTML pages collected. Check the final URL and site rules.';
+          return;
+        }
+        appendPage(event.page);
+      }
+    }
+  } catch (error) {
+    statusLine.textContent = 'Stopped — ' + error.message;
+  } finally {
+    for (const control of form.elements) control.disabled = false;
+    byId('empty').hidden = results.length > 0;
+  }
+};
+byId('save').onclick = () => {
+  const file = new Blob(results.map(page => JSON.stringify(page)+'\n'), {type:'application/x-ndjson'});
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(file);
+  link.download = 'pages.jsonl';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+</script>
+</html>

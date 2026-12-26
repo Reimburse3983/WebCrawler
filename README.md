@@ -2,6 +2,14 @@
 
 Collect articles from a site you have permission to crawl. Requires Python 3.10+ and uses only the standard library.
 
+## Browser interface
+
+Run `python3 ui.py` and open [the local interface](http://127.0.0.1:8765). Enter a starting URL, choose the page limit, depth and requests per second, then select **Start crawl**.
+
+Each successfully collected HTML page appears in crawl order with its title, full clickable URL and the first 240 characters of text. The count excludes skipped and failed requests. **Export JSONL** saves the full collected text and URLs. Export before refreshing or starting another crawl because both clear the list. Stop the server with Ctrl+C.
+
+## Command line
+
 ```sh
 python3 crawler.py https://example.org/ --limit 25 --depth 2 --delay 1 > pages.jsonl
 python3 -m unittest -v
