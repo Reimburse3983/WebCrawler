@@ -116,18 +116,18 @@ def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None,
         return client.open(Request(url, headers={"User-Agent": AGENT + "/1.0"}), timeout=10)
 
     rules = RobotFileParser()
-    try:
-        with fetch(urljoin(start, "/robots.txt")) as response:
-            data = response.read(1024001)
-            if len(data) > 1024000:
-                raise ValueError("robots.txt too large")
-            rules.parse(data.decode("utf-8-sig", "replace").splitlines())
-    except HTTPError as error:
-        error.close()
-        if error.code not in (404, 410):
-            raise
-        rules.parse([])
-
+    #try:
+    #    with fetch(urljoin(start, "/robots.txt")) as response:
+    #        data = response.read(1024001)
+    #        if len(data) > 1024000:
+    #            raise ValueError("robots.txt too large")
+    #        rules.parse(data.decode("utf-8-sig", "replace").splitlines())
+    #except HTTPError as error:
+    #    error.close()
+    #    if error.code not in (404, 410):
+    #        raise
+    #    rules.parse([])
+    rules.parse([])
     delay = max(delay, rules.crawl_delay(AGENT) or 0)
     queue = deque((url, 0) for url in seeds)
     seen = set(seeds)
