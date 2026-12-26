@@ -8,6 +8,12 @@ Run `python3 ui.py` and open [the local interface](http://127.0.0.1:8765). Enter
 
 Each successfully collected HTML page appears in crawl order with its title, full clickable URL and the first 240 characters of text. The count excludes skipped and failed requests. **Export JSONL** saves the full collected text and URLs. Export before refreshing or starting another crawl because both clear the list. Stop the server with Ctrl+C.
 
+**Export CSV** saves the same results as UTF-8 with columns `url`, `title`,
+`content_type` and `text`. On the command line, add `--format csv` and redirect
+output to `pages.csv`. JSONL remains the default. CSV prefixes cells starting
+with `=`, `+`, `-` or `@` (even after whitespace) with an apostrophe to reduce
+the risk of spreadsheet formula execution. Use JSONL for the original values.
+
 ### Live controls and progress
 
 Open **Advanced settings** for extensions, priority paths and text import. Collapsing the panel keeps your choices.

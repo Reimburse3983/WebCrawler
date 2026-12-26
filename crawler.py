@@ -1,6 +1,8 @@
-"""Create a searchable JSON Lines collection of articles from one website."""
+"""Create a searchable JSON Lines or CSV collection of articles from one website."""
 import argparse
+import csv
 import json
+import sys
 import re
 import time
 from collections import deque
@@ -189,6 +191,21 @@ def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None,
                 queue.append((link, level + 1))
 
 
+def csv_cell(value):
+    # Quoting alone does not stop a spreadsheet from evaluating a formula.
+    if value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
+def write_csv(pages, output):
+    writer = csv.writer(output)
+    writer.writerow(["url", "title", "content_type", "text"])
+    for page in pages:
+        writer.writerow(csv_cell(value) for value in (
+            page["url"], page["title"], page.get("content_type", "text/html"), page["text"]))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("url")
@@ -201,13 +218,19 @@ if __name__ == "__main__":
     pacing.add_argument("--delay", type=float, help="Seconds between requests (default 1)")
     pacing.add_argument("--requests-per-second", "--rps", type=float, metavar="RATE",
                         help="Maximum requests per second, e.g. 0.5 or 5 (max 10)")
+    parser.add_argument("--format", choices=("jsonl", "csv"), default="jsonl")
     args = parser.parse_args()
     if args.limit < 1 or args.depth < 0 or (args.delay is not None and not 0.1 <= args.delay <= 3600):
         parser.error("Use a positive limit, nonnegative depth and delay of 0.1–3600 seconds")
     try:
-        for page in crawl(args.url, args.limit, args.depth, args.delay,
-                          requests_per_second=args.requests_per_second, extensions=args.extensions,
-                          priority_paths=args.priority_paths):
-            print(json.dumps(page), flush=True)
+        pages = crawl(args.url, args.limit, args.depth, args.delay,
+                      requests_per_second=args.requests_per_second, extensions=args.extensions,
+                      priority_paths=args.priority_paths)
+        if args.format == "csv":
+            sys.stdout.reconfigure(encoding="utf-8", newline="")
+            write_csv(pages, sys.stdout)
+        else:
+            for page in pages:
+                print(json.dumps(page), flush=True)
     except (OSError, HTTPException, ValueError) as exc:
         parser.exit(1, f"Crawl stopped: {exc}\n")
