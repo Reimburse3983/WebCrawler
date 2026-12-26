@@ -57,6 +57,10 @@ li p{margin-top:7px;font-size:14px}
 <label>Requests/sec<input name="rate" type="number" min="0.0002777777777777778" max="10" step="any" value="1" required></label>
 <button id="start">Start crawl →</button>
 <small id="hint" style="grid-column:1/-1">Separate extensions with commas. Leave blank for all HTML pages. Other matching files are listed by URL and type.</small>
+<label style="grid-column:1/-1">Priority paths (optional)
+<input name="priority_paths" placeholder="/about, /docs/, /contact" maxlength="4096" aria-describedby="paths-help">
+<small id="paths-help">Separate paths with commas. Each is visited in order before the starting URL and counts toward the page limit.</small>
+</label>
 </form>
 <div class="row"><h2>Crawl results</h2><span id="count">0</span><span role="status" id="status"></span>
 <button id="save" disabled>↓ Export JSONL</button></div>

@@ -48,7 +48,8 @@ class Interface(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         try:
-            for page in crawl(url, limit, depth, requests_per_second=rate, extensions=extensions):
+            for page in crawl(url, limit, depth, requests_per_second=rate, extensions=extensions,
+                              priority_paths=data.get("priority_paths", "")):
                 self.emit(page=page)
             self.emit(done=True)
         except OSError as error:

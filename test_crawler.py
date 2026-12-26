@@ -92,3 +92,19 @@ class CrawlTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(crawl(self.url, extensions="*.pdf", delay=0))
         self.assertEqual(self.requests, [])
+
+    def test_priority_order_and_deduplication(self):
+        list(crawl(self.url, delay=0, priority_paths="/post, /private, /about, /post"))
+        self.assertEqual(self.requests, ["/robots.txt", "/post", "/about", "/", "/more", "/jump"])
+
+    def test_priority_budget_and_filter(self):
+        pages = list(crawl(self.url + "blog/", limit=2, depth=0, delay=0,
+                           priority_paths="/about, /manual.HTM", extensions="htm"))
+        self.assertEqual(self.requests, ["/robots.txt", "/about", "/manual.HTM"])
+        self.assertEqual([p["title"] for p in pages], ["Manual"])
+
+    def test_invalid_priority_paths(self):
+        for path in ["//example.org", "https://example.org/", "/bad path", "/a?b", "/a#b"]:
+            with self.assertRaises(ValueError):
+                list(crawl(self.url, delay=0, priority_paths=path))
+        self.assertEqual(self.requests, [])

@@ -77,7 +77,26 @@ def parse_extensions(value):
     return tuple("." + part.lower().lstrip(".") for part in parts)
 
 
-def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None, extensions=""):
+def starting_urls(start, priority_paths):
+    if not isinstance(priority_paths, str):
+        raise ValueError("Priority paths must be comma-separated text")
+    urls = {}
+    for item in priority_paths.split(","):
+        path = item.strip()
+        if not path:
+            continue
+        if not re.fullmatch(r"/(?!/)[^\s\\?#]*", path):
+            raise ValueError("Use site paths like /about, /docs/ without queries or fragments")
+        url = normalize(urljoin(start, path))
+        if urlsplit(url)[:2] != urlsplit(start)[:2]:
+            raise ValueError("Priority paths must stay on the starting site")
+        urls[url] = None
+    urls[start] = None
+    return list(urls)
+
+
+def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None,
+          extensions="", priority_paths=""):
     suffixes = parse_extensions(extensions)
     if requests_per_second is not None:
         if delay is not None:
@@ -90,6 +109,7 @@ def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None, ext
 
     start = normalize(start)
     origin = urlsplit(start)[:2]
+    seeds = starting_urls(start, priority_paths)
     client = build_opener(NoRedirect())
 
     def fetch(url):
@@ -109,8 +129,8 @@ def crawl(start, limit=25, depth=2, delay=None, *, requests_per_second=None, ext
         rules.parse([])
 
     delay = max(delay, rules.crawl_delay(AGENT) or 0)
-    queue = deque([(start, 0)])
-    seen = {start}
+    queue = deque((url, 0) for url in seeds)
+    seen = set(seeds)
     remaining = limit
     while queue and remaining > 0:
         url, level = queue.popleft()
@@ -165,6 +185,8 @@ if __name__ == "__main__":
     parser.add_argument("url")
     parser.add_argument("--limit", type=int, default=25)
     parser.add_argument("--depth", type=int, default=2)
+    parser.add_argument("--priority-paths", default="",
+                        help="Comma-separated site paths to visit first, e.g. /about,/docs/")
     parser.add_argument("--extensions", help="Keep URL suffixes such as html,pdf,tar.gz", default="")
     pacing = parser.add_mutually_exclusive_group()
     pacing.add_argument("--delay", type=float, help="Seconds between requests (default 1)")
@@ -175,7 +197,8 @@ if __name__ == "__main__":
         parser.error("Use a positive limit, nonnegative depth and delay of 0.1–3600 seconds")
     try:
         for page in crawl(args.url, args.limit, args.depth, args.delay,
-                          requests_per_second=args.requests_per_second, extensions=args.extensions):
+                          requests_per_second=args.requests_per_second, extensions=args.extensions,
+                          priority_paths=args.priority_paths):
             print(json.dumps(page), flush=True)
     except (OSError, HTTPException, ValueError) as exc:
         parser.exit(1, f"Crawl stopped: {exc}\n")

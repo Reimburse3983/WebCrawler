@@ -21,6 +21,18 @@ The defaults above allow 25 page requests, starting at depth zero and following 
 
 By default, only same-origin HTML pages up to 2 MB are indexed. Redirects, failed pages, non-HTML responses and nofollow links are skipped. Fragments are removed and query strings preserved. The discovery list holds up to 20 times the request limit. No JavaScript runs. Text may include navigation and footers.
 
+## Visit specific paths first
+
+Enter `/about, /docs/` in **Priority paths** or run
+
+```sh
+python3 crawler.py https://example.org/blog/ --priority-paths /about,/docs/
+```
+
+After checking robots.txt, the crawler visits `/about`, `/docs/`, then `/blog/` before following discovered links. All three start at depth zero and share the same request budget, rate and result filters. A small page limit may leave no requests for the starting URL. Duplicate URLs are visited once.
+
+Use paths beginning with a single slash and omit queries and fragments. Include trailing slashes where required because redirects are skipped. Leave the field blank for normal crawling.
+
 ## Keep specific file extensions
 
 Enter `html, pdf, tar.gz` under **Keep extensions** or run
