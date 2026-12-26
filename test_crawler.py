@@ -26,7 +26,7 @@ class CrawlTest(unittest.TestCase):
                     "/manual.HTM": "<title>Manual</title>Welcome",
                     "/more": "Done",
                 }
-                self.send_response(302 if self.path == "/jump" else 200)
+                self.send_response({"/jump": 302, "/missing": 404}.get(self.path, 200))
                 self.send_header("Content-Type", "application/pdf" if self.path.startswith("/Guide.") else "text/html")
                 if self.path == "/jump":
                     self.send_header("Location", "/private")
@@ -108,3 +108,16 @@ class CrawlTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(crawl(self.url, delay=0, priority_paths=path))
         self.assertEqual(self.requests, [])
+
+    def test_progress_includes_errors_and_filtered_requests(self):
+        events = []
+        pages = list(crawl(self.url + "files", priority_paths="/missing", extensions="pdf",
+                           delay=0, report=events.append))
+        self.assertEqual(events.count("visited"), 6)
+        self.assertEqual(events.count("errors"), 1)
+        self.assertEqual(len(pages), 1)
+
+    def test_cancel_before_fetch(self):
+        events = []
+        self.assertEqual(list(crawl(self.url, wait=lambda delay: False, report=events.append)), [])
+        self.assertEqual(events, [])

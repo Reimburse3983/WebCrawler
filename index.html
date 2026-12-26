@@ -17,7 +17,7 @@ h1,h2,h3,p{margin:0}
 h1{font-size:30px;letter-spacing:-1px}
 p,small{color:#596b80}
 form,section{background:white;border:1px solid #dbe2e9;border-radius:14px;box-shadow:0 3px 6px #18304a06}
-form{margin:22px 0 34px;padding:22px;display:grid;grid-template-columns:1fr 168px 100px 88px 110px auto;align-items:end;gap:14px}
+form{margin:22px 0 34px;padding:22px;display:grid;grid-template-columns:1fr 100px 88px 110px;align-items:end;gap:14px}
 label{font-size:13px;font-weight:600}
 input,button{font:inherit;border-radius:8px;height:44px;padding:0 12px}
 input{margin-top:7px;width:100%;border:1px solid #cbd5df;font:15px system-ui;color:inherit;min-width:0}
@@ -39,10 +39,21 @@ a{color:#007665;text-decoration:none;font-size:14px}
 a:hover{text-decoration:underline}
 li p{margin-top:7px;font-size:14px}
 #status{font-size:14px;color:#53657b}
-@media(max-width:960px){form{grid-template-columns:repeat(3,1fr);padding:15px;gap:10px}label:nth-child(-n+2),form button{grid-column:1/-1}li{padding:14px;gap:10px}#status{order:4;width:100%}nav small{font-size:11px}#save{padding:0 10px}}
+@media(max-width:960px){form{grid-template-columns:repeat(3,1fr);padding:15px;gap:10px}form>label:first-child,form button{grid-column:1/-1}li{padding:14px;gap:10px}#status{order:4;width:100%}nav small{font-size:11px}#save{padding:0 10px}}
 #importPaths{background:#e1f5f0;color:#006953;font-size:14px}
 .path-tools{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 #fileInfo{overflow-wrap:anywhere}
+details,.actions{grid-column:1/-1;min-width:0}
+summary{cursor:pointer;color:#007665;font-weight:600}
+details label,.path-tools{display:block;margin-top:14px}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+#pause{background:#e1f5f0;color:#006953}
+#stop{background:#fff0ee;color:#a82e29}
+#monitor{padding:18px 22px;margin:-14px 0 24px}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);font-size:13px;color:#53657b}
+.metrics strong{display:block;font-size:21px;color:#172539;font-variant-numeric:tabular-nums}
+progress{display:block;width:100%;accent-color:#007665;margin:12px 0 4px}
+@media(max-width:520px){.metrics{grid-template-columns:1fr 1fr;gap:10px}.actions button{padding:0 11px}}
 </style>
 <header><nav>
 <svg width="34" height="34" viewBox="0 0 36 36" fill="#63e1c3" aria-hidden="true">
@@ -54,11 +65,13 @@ li p{margin-top:7px;font-size:14px}
 <p>Enter a site you have permission to crawl. Results appear as pages are read.</p>
 <form id="settings">
 <label>Starting URL<input name="url" type="url" required placeholder="https://example.org" pattern="https?://.+" maxlength="4096"></label>
-<label>Keep extensions<input name="extensions" placeholder="e.g. html, pdf" maxlength="512" aria-describedby="hint"></label>
+
 <label>Page limit<input name="limit" type="number" min="1" max="1000" value="25" required></label>
 <label>Depth<input name="depth" type="number" min="0" max="20" value="2" required></label>
 <label>Requests/sec<input name="rate" type="number" min="0.0002777777777777778" max="10" step="any" value="1" required></label>
-<button id="start">Start crawl →</button>
+<details>
+<summary>Advanced settings</summary>
+<label>Keep extensions<input name="extensions" placeholder="e.g. html, pdf" maxlength="512" aria-describedby="hint"></label>
 <small id="hint" style="grid-column:1/-1">Separate extensions with commas. Leave blank for all HTML pages. Other matching files are listed by URL and type.</small>
 <label style="grid-column:1/-1">Priority paths (optional)
 <input name="priority_paths" placeholder="/about, /docs/, /contact" maxlength="4096" aria-describedby="paths-help">
@@ -69,7 +82,23 @@ li p{margin-top:7px;font-size:14px}
 <button type="button" id="importPaths">Import paths from .txt</button>
 <small id="fileInfo" role="status">One path per line. Imported paths are appended for review.</small>
 </div>
+</details>
+<div class="actions">
+<button id="start">Start crawl →</button>
+<button id="pause" type="button" disabled>Pause</button>
+<button id="stop" type="button" disabled>Stop</button>
+</div>
 </form>
+<section id="monitor" hidden>
+<div class="metrics">
+<div>Visited<strong id="visited">0</strong></div>
+<div>Matches<strong id="matches">0</strong></div>
+<div>Errors<strong id="errors">0</strong></div>
+<div>Elapsed<strong id="elapsed">00:00</strong></div>
+</div>
+<progress id="progress" aria-label="Page requests used" value="0"></progress>
+<small id="budget"></small>
+</section>
 <div class="row"><h2>Crawl results</h2><span id="count">0</span><span role="status" id="status"></span>
 <button id="save" disabled>↓ Export JSONL</button></div>
 <section>
@@ -140,6 +169,42 @@ function appendPage(page) {
   byId('count').textContent = results.length;
   byId('save').disabled = false;
 }
+let runId = null;
+const pauseButton = byId('pause'), stopButton = byId('stop');
+function showStats({visited, errors}) {
+  byId('visited').textContent = visited;
+  byId('errors').textContent = errors;
+  byId('progress').value = visited;
+  byId('budget').textContent = visited + ' of ' + byId('progress').max + ' page requests used';
+}
+async function controlRun(action) {
+  const id = runId;
+  if (!id) return;
+  pauseButton.disabled = stopButton.disabled = true;
+  try {
+    const response = await fetch('/control', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({id, action})});
+    if (!response.ok) throw Error();
+    const {state} = await response.json();
+    if (id !== runId) return;
+    if (state === 'stopped') {
+      statusLine.textContent = 'Stopping…';
+      return;
+    }
+    pauseButton.textContent = state === 'paused' ? 'Resume' : 'Pause';
+    statusLine.textContent = state === 'paused' ? 'Paused' : 'Crawling…';
+  } catch {
+    if (id !== runId) return;
+    statusLine.textContent = 'Control failed. Try again.';
+  }
+  pauseButton.disabled = stopButton.disabled = false;
+}
+pauseButton.onclick = () => controlRun(pauseButton.textContent === 'Resume' ? 'resume' : 'pause');
+stopButton.onclick = () => controlRun('stop');
+window.addEventListener('pagehide', () => {
+  if (runId) navigator.sendBeacon('/control', new Blob([JSON.stringify({id:runId, action:'stop'})],
+    {type:'application/json'}));
+});
 form.onsubmit = async event => {
   event.preventDefault();
   const data = Object.fromEntries(new FormData(form));
@@ -149,6 +214,18 @@ form.onsubmit = async event => {
   byId('empty').hidden = true;
   byId('count').textContent = '0';
   pages.replaceChildren();
+  byId('monitor').hidden = false;
+  byId('matches').textContent = '0';
+  byId('progress').max = data.limit;
+  showStats({visited:0, errors:0});
+  const started = performance.now();
+  function tick() {
+    const seconds = Math.floor((performance.now() - started) / 1000);
+    byId('elapsed').textContent = [Math.floor(seconds/60), seconds%60]
+      .map(n => String(n).padStart(2,'0')).join(':');
+  }
+  tick();
+  const timer = setInterval(tick, 250);
   results.length = 0;
   statusLine.textContent = 'Crawling…';
   try {
@@ -163,18 +240,34 @@ form.onsubmit = async event => {
       pending = lines.pop();
       for (const line of lines) {
         const event = JSON.parse(line);
+        if (event.id) {
+          runId = event.id;
+          pauseButton.disabled = stopButton.disabled = false;
+          continue;
+        }
+        if (event.heartbeat) continue;
+        if (event.stats) {
+          showStats(event.stats);
+          continue;
+        }
         if (event.error) throw Error(event.error);
         if (event.done) {
-          statusLine.textContent = results.length ? 'Complete' : 'No results. Check the URL, extensions and site rules.';
+          statusLine.textContent = event.stopped ? 'Stopped' : results.length ? 'Complete' : 'Complete · No matches';
           return;
         }
         appendPage(event.page);
+        byId('matches').textContent = results.length;
       }
     }
   } catch (error) {
     statusLine.textContent = 'Stopped — ' + error.message;
   } finally {
     for (const control of form.elements) control.disabled = false;
+    clearInterval(timer);
+    tick();
+    runId = null;
+    pauseButton.textContent = 'Pause';
+    pauseButton.disabled = stopButton.disabled = true;
     byId('empty').hidden = results.length > 0;
   }
 };
