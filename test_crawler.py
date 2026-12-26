@@ -21,10 +21,13 @@ class CrawlTest(unittest.TestCase):
                         <a href="/post#start">Again</a><a href="https://example.org">Offsite</a>
                         <a href="/jump">Redirect</a>""",
                     "/post": '<a href="/more">More</a>',
+                    "/files": '<a href="/catalog.html">Catalog</a><a href="/other?x=.pdf">Other</a>',
+                    "/catalog.html": '<a href="/Guide.PDF?v=1#page">Guide</a><a href="/manual.HTM">Manual</a>',
+                    "/manual.HTM": "<title>Manual</title>Welcome",
                     "/more": "Done",
                 }
                 self.send_response(302 if self.path == "/jump" else 200)
-                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Type", "application/pdf" if self.path.startswith("/Guide.") else "text/html")
                 if self.path == "/jump":
                     self.send_header("Location", "/private")
                 self.end_headers()
@@ -73,4 +76,19 @@ class CrawlTest(unittest.TestCase):
                 list(crawl(self.url, requests_per_second=rate))
         with self.assertRaises(ValueError):
             list(crawl(self.url, delay=1, requests_per_second=2))
+        self.assertEqual(self.requests, [])
+
+    def test_extension_filter(self):
+        pages = list(crawl(self.url + "files", extensions=".pdf, HTM", delay=0))
+        self.assertEqual([page["url"] for page in pages],
+                         [self.url + "Guide.PDF?v=1", self.url + "manual.HTM"])
+        self.assertEqual(pages[0]["content_type"], "application/pdf")
+        self.assertEqual(pages[1]["text"], "Welcome")
+
+    def test_no_matches(self):
+        self.assertEqual(list(crawl(self.url + "files", extensions="zip", delay=0)), [])
+
+    def test_bad_extension(self):
+        with self.assertRaises(ValueError):
+            list(crawl(self.url, extensions="*.pdf", delay=0))
         self.assertEqual(self.requests, [])

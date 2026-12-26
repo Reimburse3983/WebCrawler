@@ -19,7 +19,19 @@ Replace the example with the final URL after any redirects. Each output line is 
 
 The defaults above allow 25 page requests, starting at depth zero and following links two levels deep in breadth-first order. The crawler waits one second between requests or longer if Python's robotparser finds a higher Crawl-delay. It checks robots.txt first, treats 404 and 410 as missing rules and stops on other robots fetch errors. HTTP 429 and 503 stop the crawl.
 
-Only same-origin HTML pages up to 2 MB are indexed. Redirects, failed pages, non-HTML responses and nofollow links are skipped. Fragments are removed and query strings preserved. The discovery list holds up to 20 times the request limit. No JavaScript runs. Text may include navigation and footers.
+By default, only same-origin HTML pages up to 2 MB are indexed. Redirects, failed pages, non-HTML responses and nofollow links are skipped. Fragments are removed and query strings preserved. The discovery list holds up to 20 times the request limit. No JavaScript runs. Text may include navigation and footers.
+
+## Keep specific file extensions
+
+Enter `html, pdf, tar.gz` under **Keep extensions** or run
+
+```sh
+python3 crawler.py https://example.org/ --extensions html,pdf,tar.gz > matches.jsonl
+```
+
+Matching ignores case, optional leading dots, query strings and fragments. For example, `pdf` keeps `/Guide.PDF?v=1` and excludes `/download?name=guide.pdf`. Blank restores the default HTML crawl.
+
+The crawler still visits nonmatching pages to discover links. These requests count toward the page limit, but only matches appear in results and exports. Matching non-HTML files have a URL, filename, content type and empty text. The crawler does not save file contents for those entries.
 
 ## Set the request rate
 

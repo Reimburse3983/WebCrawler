@@ -3,7 +3,7 @@ import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from crawler import crawl, normalize
+from crawler import crawl, normalize, parse_extensions
 
 
 class Interface(BaseHTTPRequestHandler):
@@ -32,6 +32,8 @@ class Interface(BaseHTTPRequestHandler):
                 raise ValueError
             data = json.loads(self.rfile.read(size))
             url = normalize(data["url"])
+            extensions = data.get("extensions", "")
+            parse_extensions(extensions)
             limit, depth, rate = data["limit"], data["depth"], data["rate"]
             if (type(limit) is not int or not 1 <= limit <= 1000
                     or type(depth) is not int or not 0 <= depth <= 20
@@ -46,7 +48,7 @@ class Interface(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         try:
-            for page in crawl(url, limit, depth, requests_per_second=rate):
+            for page in crawl(url, limit, depth, requests_per_second=rate, extensions=extensions):
                 self.emit(page=page)
             self.emit(done=True)
         except OSError as error:
